@@ -19,6 +19,8 @@ DIFFICULTY="${DIFFICULTY:-Normal}"
 SV_PASSWORD="${SV_PASSWORD:-}"
 WORKSHOP_COLLECTION="${WORKSHOP_COLLECTION:-}"
 INSTALL_DIR="${INSTALL_DIR:-/opt/l4d2}"
+# directory holding this script (so ./plugins next to it can be installed)
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # Huawei Cloud SWR mirror of docker.io/left4devops/l4d2 (pulls at ~25 MB/s from CN)
 IMAGE="${IMAGE:-swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/left4devops/l4d2:latest}"
@@ -193,8 +195,7 @@ EOF
 fi
 chown 1000:1000 "$SM_CFG"
 
-# ---------------- 7b. admin + in-game map list (!maps) ----------------
-# SourceMod "!map <name>" itself comes from basecommands (admin flag: changemap).
+# ---------------- 7b. admin + community plugins (map switching / difficulty) ----------------
 # admins_simple.ini needs a STEAM_x:y:z identity, a raw SteamID64 is parsed as a
 # *name*, so convert it here.
 ADMIN_STEAMID="${ADMIN_STEAMID:-76561199020185807}"
@@ -214,61 +215,31 @@ fi
 chown 1000:1000 "$ADMINS"
 log "管理员: $ADMIN_IDENTITY (SteamID64 $ADMIN_STEAMID)"
 
-SP_DIR="$INSTALL_DIR/addons/sourcemod/scripting"
-mkdir -p "$SP_DIR"
-cat > "$SP_DIR/l4d2_mapcmd.sp" <<'PLUGIN_EOF'
-#pragma semicolon 1
-#pragma newdecls required
-
-#include <sourcemod>
-
-public Plugin myinfo =
-{
-    name = "L4D2 Map List",
-    author = "l4d2-serve",
-    description = "Chat command !maps to list playable starting maps",
-    version = "1.1",
-    url = ""
-};
-
-static const char g_OfficialMaps[][] =
-{
-    "c1m1_hotel", "c2m1_highway", "c3m1_plankcountry", "c4m1_milltown_a",
-    "c5m1_waterfront", "c6m1_riverbank", "c7m1_docks", "c8m1_apartment",
-    "c9m1_alleys", "c10m1_caves", "c11m1_greenhouse", "c12m1_hilltop",
-    "c13m1_alpinecreek", "c14m1_junkyard"
-};
-
-public void OnPluginStart()
-{
-    // !map <name> itself comes from SourceMod basecommands (admin flag: changemap).
-    RegConsoleCmd("sm_maps", CmdMaps, "List available starting maps");
-}
-
-Action CmdMaps(int client, int args)
-{
-    char buf[512];
-    buf[0] = '\0';
-    for (int i = 0; i < sizeof(g_OfficialMaps); i++)
-    {
-        StrCat(buf, sizeof(buf), g_OfficialMaps[i]);
-        StrCat(buf, sizeof(buf), " ");
-    }
-    ReplyToCommand(client, "[map] official: %s", buf);
-    ReplyToCommand(client, "[map] custom:   min_m1 min_m2 min_m3 min_m4");
-    ReplyToCommand(client, "[map] usage:    !map <mapname>  (admin)");
-    return Plugin_Handled;
-}
-PLUGIN_EOF
-
-if [ -x "$SP_DIR/spcomp" ]; then
-    ( cd "$SP_DIR" && ./spcomp l4d2_mapcmd.sp -o../plugins/l4d2_mapcmd.smx >/dev/null 2>&1 ) \
-        && log "地图列表插件已编译: l4d2_mapcmd.smx" \
-        || warn "spcomp 编译失败，跳过 !maps 插件"
+# Plugins are vendored in ./plugins (dependency-complete set taken from the
+# Chinese L4D2 coop plugin bundle apples1949/MyL4D2CoopPluginBlundle):
+#   left4dhooks + dhooks.ext  -> l4d2_map_vote:  !maps / !chmap / !votemap / !mapnext
+#   l4d_votedifficulty        -> !vd difficulty vote (Dragokas, no black screen)
+#   l4d2_z_difficulty         -> admin menu: 其它功能 -> 选择难度
+#   l4d2_nativevote / l4d2_source_keyvalues -> runtime dependencies
+PLUG_SRC="$SCRIPT_DIR/plugins"
+if [ -d "$PLUG_SRC" ]; then
+    log "安装社区插件（切图 / 切难度）"
+    SMDIR="$INSTALL_DIR/addons/sourcemod"
+    mkdir -p "$SMDIR/extensions" "$SMDIR/plugins" "$SMDIR/gamedata" \
+             "$SMDIR/data" "$SMDIR/translations" "$INSTALL_DIR/cfg/sourcemod"
+    for d in extensions plugins gamedata data translations; do
+        if [ -d "$PLUG_SRC/$d" ]; then cp -f "$PLUG_SRC/$d"/* "$SMDIR/$d/"; fi
+    done
+    if [ -d "$PLUG_SRC/cfg/sourcemod" ]; then
+        cp -f "$PLUG_SRC/cfg/sourcemod"/*.cfg "$INSTALL_DIR/cfg/sourcemod/"
+    fi
+    # older hand-rolled !maps plugin conflicts with l4d2_map_vote on sm_maps
+    rm -f "$SMDIR/plugins/l4d2_mapcmd.smx" "$SMDIR/scripting/l4d2_mapcmd.sp"
+    chown -R 1000:1000 "$SMDIR" "$INSTALL_DIR/cfg/sourcemod"
+    ok "插件已安装: l4d2_map_vote / l4d_votedifficulty / l4d2_z_difficulty"
 else
-    warn "未找到 spcomp，跳过 !maps 插件（!map 仍可用）"
+    warn "未找到 $PLUG_SRC，跳过社区插件（切图/切难度不可用）"
 fi
-chown -R 1000:1000 "$INSTALL_DIR/addons/sourcemod"
 
 # ---------------- 7c. optional extra addons (e.g. custom campaign vpk) ----------------
 # ADDON_URLS: space-separated http(s) links to .vpk files, downloaded into addons/

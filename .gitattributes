@@ -5,3 +5,9 @@
 *.md   text eol=lf
 *.ps1  text eol=crlf
 *.psm1 text eol=crlf
+
+*.so  binary
+*.smx binary
+*.ext.so binary
+*.txt  text eol=lf
+*.vdf  text eol=lf

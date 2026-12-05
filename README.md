@@ -3,7 +3,7 @@
 阿里云按量付费 ECS 上的 **Left 4 Dead 2 专用服务器**，一条命令装好，不玩就释放实例 —— 不运行时 0 元。
 
 - 运行方式：**Docker** 容器（镜像 `left4devops/l4d2`，国内走华为云 SWR 镜像源，实测 25 MB/s）
-- 已内置：**关闭队友伤害**（全难度，靠 SourceMod `sm_cvar` 实现，不依赖 `sv_cheats`）、血条/伤害显示 VPK 挂载、`l4d2ctl` 管理命令
+- 已内置：**关闭队友伤害**（全难度，靠 SourceMod `sm_cvar` 实现，不依赖 `sv_cheats`）、**切图 / 切难度**（社区插件 l4d2_map_vote + l4d_votedifficulty + l4d2_z_difficulty）、血条/伤害显示 VPK 挂载、`l4d2ctl` 管理命令
 - 幂等：`deploy.sh` 可以反复跑，第二次起是重建容器 / 保留 addons 与 cfg
 
 > 为什么不用 SteamCMD 直装？内地 ECS 访问 Steam CDN 实测被限速到 ~30 KB/s，下 12 GB 要 6 小时以上；所以改成拉 Docker 镜像，再换华为云 SWR 源（同为 docker.io 的官方镜像，只是镜像站加速）。
@@ -122,9 +122,18 @@ docker exec l4d2 cat /cfg/server.cfg | grep sv_cheats      # 应为 0
 
 ## 5. 插件 / 懒人包
 
-> 常见“懒人包”里通常只有 **显血**（伤害数字）。**切图**和**关友伤**都不在 VPK 里：关友伤见第 4 节（SourceMod），切图见 5.1（SourceMod 指令）。
+> 常见“懒人包”VPK 里一般只有 **显血**（伤害数字）。**切图**、**切难度**、**关友伤** 都得走 SourceMod——本仓库已经选好社区现成插件并内置（`server/plugins/`，部署时自动安装），不用自己造轮子。
 
-- **显血 / 伤害数字（`blood.vpk`）**：纯 VScript 插件，只显示伤害数字，不含任何地图指令。放到 `/opt/l4d2/addons/` 重启容器即可
+| 需求 | 实现 | 玩家/管理员指令 |
+|---|---|---|
+| 显血（伤害数字） | `blood.vpk`（VScript） | 无，自动显示 |
+| 关友伤 | SourceMod `sm_cvar survivor_friendly_fire_factor_* 0` | 无，默认全难度生效（第 4 节） |
+| 切图（投票） | `l4d2_map_vote` | `!maps` / `!chmap` / `!votemap` / `!mapnext` |
+| 切图（管理员直切） | SourceMod basecommands | `!map c2m1_highway` |
+| 切难度（投票） | `l4d_votedifficulty` | `!vd`（管理员 `!vetovd` / `!votepassvd`） |
+| 切难度（管理员菜单） | `l4d2_z_difficulty` | `!admin` → 其它功能 → 选择难度 |
+
+- **显血 / 伤害数字（`blood.vpk`）**：纯 VScript 插件，只显示伤害数字，不含任何地图或难度逻辑。放到 `/opt/l4d2/addons/` 重启容器即可
   ```bash
   scp .\blood.vpk root@<IP>:/opt/l4d2/addons/
   l4d2ctl restart
@@ -134,25 +143,53 @@ docker exec l4d2 cat /cfg/server.cfg | grep sv_cheats      # 应为 0
 - **创意工坊 Mod（如隐藏 HUD）**：填 `config.ps1` 的 `WorkshopCollection`，`deploy.sh` 会写 `host_workshop_collection`，玩家连服自动订阅，**重进一次**生效
 - **8 人同局**：原版 coop 硬上限 4 人，需要额外插件（SourceMod 基础上装 `l4d2_maxplayers` 之类），默认没有装
 
-### 5.1 地图切换（已内置）
+### 5.1 切图
 
-进了服务器后按 `Y` 打开聊天框：
+进服务器后按 `Y` 打开聊天框，所有人可用：
 
 ```
-!maps                 # 列出所有可用的起始地图名
-!map c2m1_highway     # 切到“黑色嘉年华”第一关
+!maps                 # 打开地图菜单（投票）
+!chmap                # 同上，弹地图列表
+!votemap c3m1_plankcountry   # 直接对指定图发起投票
+!mapnext              # 投票选下一张图
+```
+
+管理员（权限位 `changemap`）可以直接切，不用等投票：
+
+```
+!map c2m1_highway     # 切到“黑色狂欢节”第一关
 !map min_m1           # 切到三方图“极简主义”第一关
 ```
 
-`!map` 是**管理员指令**（SourceMod 自带 basecommands，权限位 `changemap`）。服主默认有权限（`ADMIN_STEAMID`，默认服主 SteamID64 76561199020185807；`deploy.sh` 会把它换算成 `STEAM_1:x:y` 写进 `addons/sourcemod/configs/admins_simple.ini`）。要给朋友权限，在同一个 ini 里加一行即可（SteamID 必须是 `STEAM_x:y:z` 或 `[U:1:accountid]`，直接写 SteamID64 会被当成**玩家名**解析）：
+`!map` 来自 SourceMod 自带 basecommands。服主默认有权限（`ADMIN_STEAMID`，默认 SteamID64 76561199020185807；`deploy.sh` 会把它换算成 `STEAM_1:x:y` 写进 `addons/sourcemod/configs/admins_simple.ini`）。要给朋友权限，在同一个 ini 里加一行即可（SteamID 必须是 `STEAM_x:y:z` 或 `[U:1:accountid]`，直接写 SteamID64 会被当成**玩家名**解析）：
 
 ```
 "STEAM_1:1:529960039" "99:z"     // 服主，全部权限
 ```
 
-官方战役起始图（`cXm1_*`）和该图后续关卡（`cXm2_*` …）都能直接 `/map`；直接 `!map c1m4_atrium` 会从第四关开始。
+官方战役起始图（`cXm1_*`）和该图后续关卡（`cXm2_*` …）都能直接 `!map`；`!map c1m4_atrium` 会从第四关开始。`!maps` 菜单里同时包含官方图和已安装的三方图。
 
-**自定义战役**：把战役 `.vpk`（例如 `minimalism.vpk`）放到 `/opt/l4d2/addons/` 再 `l4d2ctl restart`。地图名看 vpk 里 `missions/<战役名>.txt` 的 `Map` 字段，通常就是 `min_m1`～`min_m4` 这种。也可以让 `deploy.sh` 自动下载：
+### 5.2 切难度
+
+- **投票**：`!vd` 打开难度菜单（简单/普通/高级/专家），通过投票后全服生效，无黑屏
+- **管理员菜单**：`!admin` → 其它功能 → 选择难度，点一下立即切换
+- **命令行 / RCON**：`sm_cvar z_difficulty Hard`（可选 `Easy` / `Normal` / `Hard` / `Impossible`）
+- 难度写入 `z_difficulty`，**下一回合**生效；`deploy.sh` 里的 `DIFFICULTY` 只管起服默认值
+
+### 5.3 内置插件清单（`server/plugins/`）
+
+| 文件 | 作用 |
+|---|---|
+| `plugins/l4d2_map_vote.smx` | 地图投票（`!maps` `!chmap` `!votemap` `!mapnext`） |
+| `plugins/l4d_votedifficulty.smx` | 难度投票（`!vd`，Dragokas，无黑屏） |
+| `plugins/l4d2_z_difficulty.smx` | 管理员菜单切难度 |
+| `plugins/left4dhooks.smx` + `extensions/dhooks.ext.so` | 上面两个插件的运行依赖 |
+| `plugins/l4d2_nativevote.smx`、`plugins/l4d2_source_keyvalues.smx` | 地图投票的依赖 |
+| `gamedata/`、`data/`、`translations/`、`cfg/sourcemod/` | 对应配置、gamedata、中文翻译 |
+
+来源：`apples1949/MyL4D2CoopPluginBlundle`（国内 L4D2 合作服插件整合包，已编译好的 `.smx`），配合 SourceMod 1.12 实测可加载。**升级 SourceMod 大版本后要重新取同版本编译的 smx。**
+
+自定义战役：把战役 `.vpk`（例如 `minimalism.vpk`）放到 `/opt/l4d2/addons/` 再 `l4d2ctl restart`。地图名看 vpk 里 `missions/<战役名>.txt` 的 `Map` 字段，通常就是 `min_m1`～`min_m4` 这种。也可以让 `deploy.sh` 自动下载：
 
 ```bash
 ADDON_URLS="https://example.com/minimalism.vpk" bash deploy.sh
@@ -196,8 +233,9 @@ left4dead2-serve/
 ├─ server/
 │  ├─ deploy.sh      # ECS 上一键部署（幂等）
 │  ├─ uninstall.sh   # 彻底卸载
-│  └─ sourcemod/
-│     └─ l4d2_mapcmd.sp  # !map / !maps 切图插件源码（部署时自动编译）
+│  └─ plugins/       # 切图/切难度插件（随 up.ps1 一起上传，离线可装）
+│     ├─ plugins/  extensions/  gamedata/  data/  translations/
+│     └─ cfg/sourcemod/
 ├─ client/
 │  ├─ up.ps1             # 本地一键部署到 ECS
 │  ├─ down.ps1           # 停服 / -Purge 彻底卸载
