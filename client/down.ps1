@@ -31,10 +31,10 @@ $sshPort = if ($Config.SshPort) { $Config.SshPort } else { 22 }
 $target  = "$suser@$($Config.ServerIP)"
 
 if ($Purge) {
-    Write-Host "[!] Purge 模式：将删除服务端文件、SteamCMD、运行用户" -ForegroundColor Yellow
+    Write-Host "[!] Purge 模式：将删除容器、镜像和 /opt/l4d2 全部文件" -ForegroundColor Yellow
     $remote = "set -e; curl -fsSL '$UninstallUrl' -o /root/u.sh; bash /root/u.sh"
 } else {
-    $remote = "systemctl stop l4d2ds 2>/dev/null; systemctl is-active l4d2ds || echo 'l4d2ds 已停止'; df -h / | tail -n1"
+    $remote = "docker stop l4d2 >/dev/null 2>&1; docker ps --filter name=l4d2 --format '{{.Names}} {{.Status}}'; echo 'l4d2 已停止（容器保留，可 l4d2ctl start 快速起服）'; df -h / | tail -n1"
 }
 
 if ($Config.KeyPath) {
@@ -44,7 +44,7 @@ if ($Config.KeyPath) {
 elseif ($Config.Password) {
     if (-not (Get-Command plink -ErrorAction SilentlyContinue)) {
         Write-Host "[x] 需要 plink 或密钥。手动执行:" -ForegroundColor Red
-        Write-Host "    ssh $target  然后 systemctl stop l4d2ds" -ForegroundColor Gray
+        Write-Host "    ssh $target  然后 docker stop l4d2" -ForegroundColor Gray
         exit 1
     }
     & plink -ssh -P "$sshPort" -pw $Config.Password $target $remote
