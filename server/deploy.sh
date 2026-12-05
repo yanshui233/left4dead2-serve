@@ -193,15 +193,26 @@ EOF
 fi
 chown 1000:1000 "$SM_CFG"
 
-# ---------------- 7b. in-game map switching (!map / !maps) ----------------
+# ---------------- 7b. admin + in-game map list (!maps) ----------------
+# SourceMod "!map <name>" itself comes from basecommands (admin flag: changemap).
+# admins_simple.ini needs a STEAM_x:y:z identity, a raw SteamID64 is parsed as a
+# *name*, so convert it here.
 ADMIN_STEAMID="${ADMIN_STEAMID:-76561199020185807}"
+STEAM_BASE=76561197960265728
+if [ "$ADMIN_STEAMID" -gt "$STEAM_BASE" ] 2>/dev/null; then
+    acc=$(( ADMIN_STEAMID - STEAM_BASE ))
+    ADMIN_IDENTITY="STEAM_1:$(( acc % 2 )):$(( (acc - (acc % 2)) / 2 ))"
+else
+    ADMIN_IDENTITY="$ADMIN_STEAMID"
+fi
 ADMINS="$INSTALL_DIR/addons/sourcemod/configs/admins_simple.ini"
 mkdir -p "$(dirname "$ADMINS")"
 touch "$ADMINS"
-if ! grep -q "$ADMIN_STEAMID" "$ADMINS"; then
-    printf '\n// server owner - full root\n"%s" "99:z"\n' "$ADMIN_STEAMID" >> "$ADMINS"
+if ! grep -q "$ADMIN_IDENTITY" "$ADMINS"; then
+    printf '\n// server owner - full root\n"%s" "99:z"\n' "$ADMIN_IDENTITY" >> "$ADMINS"
 fi
 chown 1000:1000 "$ADMINS"
+log "管理员: $ADMIN_IDENTITY (SteamID64 $ADMIN_STEAMID)"
 
 SP_DIR="$INSTALL_DIR/addons/sourcemod/scripting"
 mkdir -p "$SP_DIR"
@@ -213,14 +224,12 @@ cat > "$SP_DIR/l4d2_mapcmd.sp" <<'PLUGIN_EOF'
 
 public Plugin myinfo =
 {
-    name = "L4D2 Map Commands",
+    name = "L4D2 Map List",
     author = "l4d2-serve",
-    description = "Chat map switching: !maps / !map <name>",
-    version = "1.0",
+    description = "Chat command !maps to list playable starting maps",
+    version = "1.1",
     url = ""
 };
-
-ConVar g_cvPublic;
 
 static const char g_OfficialMaps[][] =
 {
@@ -232,41 +241,8 @@ static const char g_OfficialMaps[][] =
 
 public void OnPluginStart()
 {
-    g_cvPublic = CreateConVar("sm_mapcmd_public", "0", "1 = anyone may use !map", FCVAR_NOTIFY, true, 0.0, true, 1.0);
-    AutoExecConfig(true, "l4d2_mapcmd");
-
+    // !map <name> itself comes from SourceMod basecommands (admin flag: changemap).
     RegConsoleCmd("sm_maps", CmdMaps, "List available starting maps");
-    RegConsoleCmd("sm_map", CmdMap, "!map <mapname> - switch map");
-    RegAdminCmd("sm_mapx", CmdMap, ADMFLAG_CHANGEMAP, "sm_mapx <mapname> - switch map");
-}
-
-bool CanChange(int client)
-{
-    if (client == 0)
-        return true;
-    if (GetUserFlagBits(client) & ADMFLAG_CHANGEMAP)
-        return true;
-    return g_cvPublic.BoolValue;
-}
-
-Action CmdMap(int client, int args)
-{
-    if (args < 1)
-    {
-        ReplyToCommand(client, "[map] usage: !map <mapname>   e.g. !map c2m1_highway");
-        ReplyToCommand(client, "[map] type !maps for the full list");
-        return Plugin_Handled;
-    }
-    if (!CanChange(client))
-    {
-        ReplyToCommand(client, "[map] only admins can switch maps.");
-        return Plugin_Handled;
-    }
-    char map[64];
-    GetCmdArg(1, map, sizeof(map));
-    ServerCommand("changelevel %s", map);
-    ReplyToCommand(client, "[map] changing to %s ...", map);
-    return Plugin_Handled;
 }
 
 Action CmdMaps(int client, int args)
@@ -280,17 +256,17 @@ Action CmdMaps(int client, int args)
     }
     ReplyToCommand(client, "[map] official: %s", buf);
     ReplyToCommand(client, "[map] custom:   min_m1 min_m2 min_m3 min_m4");
-    ReplyToCommand(client, "[map] usage:    !map <mapname>");
+    ReplyToCommand(client, "[map] usage:    !map <mapname>  (admin)");
     return Plugin_Handled;
 }
 PLUGIN_EOF
 
 if [ -x "$SP_DIR/spcomp" ]; then
     ( cd "$SP_DIR" && ./spcomp l4d2_mapcmd.sp -o../plugins/l4d2_mapcmd.smx >/dev/null 2>&1 ) \
-        && log "地图指令插件已编译: l4d2_mapcmd.smx" \
-        || warn "spcomp 编译失败，跳过地图指令插件"
+        && log "地图列表插件已编译: l4d2_mapcmd.smx" \
+        || warn "spcomp 编译失败，跳过 !maps 插件"
 else
-    warn "未找到 spcomp，跳过地图指令插件（!map 仍由 SourceMod 自带 basecommands 提供，仅管理员可用）"
+    warn "未找到 spcomp，跳过 !maps 插件（!map 仍可用）"
 fi
 chown -R 1000:1000 "$INSTALL_DIR/addons/sourcemod"
 

@@ -144,12 +144,10 @@ docker exec l4d2 cat /cfg/server.cfg | grep sv_cheats      # 应为 0
 !map min_m1           # 切到三方图“极简主义”第一关
 ```
 
-`!map` 默认**只有管理员能用**（服务端 `ADMIN_STEAMID` 配置，默认是服主自己的 SteamID64）。想让任何人都能切图：
+`!map` 是**管理员指令**（SourceMod 自带 basecommands，权限位 `changemap`）。服主默认有权限（`ADMIN_STEAMID`，默认服主 SteamID64 76561199020185807；`deploy.sh` 会把它换算成 `STEAM_1:x:y` 写进 `addons/sourcemod/configs/admins_simple.ini`）。要给朋友权限，在同一个 ini 里加一行即可（SteamID 必须是 `STEAM_x:y:z` 或 `[U:1:accountid]`，直接写 SteamID64 会被当成**玩家名**解析）：
 
-```bash
-docker exec l4d2 rcon_password <密码>   # 或在 server.cfg 里改
-# 写进 /opt/l4d2/cfg/sourcemod/l4d2_mapcmd.cfg：
-sm_mapcmd_public 1
+```
+"STEAM_1:1:529960039" "99:z"     // 服主，全部权限
 ```
 
 官方战役起始图（`cXm1_*`）和该图后续关卡（`cXm2_*` …）都能直接 `/map`；直接 `!map c1m4_atrium` 会从第四关开始。
