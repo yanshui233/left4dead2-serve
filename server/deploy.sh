@@ -198,6 +198,7 @@ log "启动容器..."
 docker rm -f l4d2 >/dev/null 2>&1 || true
 docker run -d --name l4d2 \
     --restart unless-stopped \
+    --entrypoint /bin/bash \
     -p "${SRCDS_PORT}:${SRCDS_PORT}/tcp" \
     -p "${SRCDS_PORT}:${SRCDS_PORT}/udp" \
     -v "$INSTALL_DIR/cfg:/cfg" \
@@ -212,14 +213,14 @@ docker run -d --name l4d2 \
     --security-opt seccomp=unconfined \
     --ulimit nofile=65535:65535 \
     --log-opt max-size=50m --log-opt max-file=3 \
-    "$IMAGE" >/dev/null
+    "$IMAGE" /start.sh >/dev/null
 
 # ---------------- 9. health check ----------------
-log "等待服务器加载地图（最多 3 分钟）..."
+log "等待服务器加载地图（最多 5 分钟）..."
 ok_map=0
-for _ in $(seq 1 60); do
+for _ in $(seq 1 100); do
     sleep 3
-    if docker logs l4d2 2>&1 | grep -q "Loading map"; then ok_map=1; break; fi
+    if docker logs l4d2 2>&1 | grep -Eq "Loading map|Begin loading|Server is now"; then ok_map=1; break; fi
     if ! docker ps --format '{{.Names}}' | grep -q '^l4d2$'; then break; fi
 done
 
