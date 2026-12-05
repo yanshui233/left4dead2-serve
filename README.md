@@ -214,7 +214,7 @@ left4dead2-serve/
 | `SERVER_NAME` | L4D2 Server | 服务器名 |
 | `SRCDS_PORT` | 27015 | 端口 |
 | `MAXPLAYERS` | 8 | 最大玩家数（coop 实际仍 4） |
-| `START_MAP` | c1m1_hotel | 启动地图 |
+| `START_MAP` | c2m1_highway | 启动地图（黑色狂欢节，官方图，谁都有，进得去） |
 | `DIFFICULTY` | Normal | Easy/Normal/Hard/Impossible |
 | `SV_PASSWORD` | 空 | 进服密码 |
 | `RCON_PASSWORD` | 随机 12 位 | RCON 密码（会存到 `.rcon_password`） |
