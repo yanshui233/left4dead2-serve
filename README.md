@@ -122,14 +122,43 @@ docker exec l4d2 cat /cfg/server.cfg | grep sv_cheats      # 应为 0
 
 ## 5. 插件 / 懒人包
 
-- **VPK**（枪械、模型、HUD 贴图替换）：直接放到 `/opt/l4d2/addons/`，重启容器生效
+> 常见“懒人包”里通常只有 **显血**（伤害数字）。**切图**和**关友伤**都不在 VPK 里：关友伤见第 4 节（SourceMod），切图见 5.1（SourceMod 指令）。
+
+- **显血 / 伤害数字（`blood.vpk`）**：纯 VScript 插件，只显示伤害数字，不含任何地图指令。放到 `/opt/l4d2/addons/` 重启容器即可
   ```bash
   scp .\blood.vpk root@<IP>:/opt/l4d2/addons/
   l4d2ctl restart
   ```
+- **VPK**（枪械、模型、HUD 贴图替换）：同样直接放到 `/opt/l4d2/addons/`，重启容器生效
 - **SourceMod 插件**：放在 `/opt/l4d2/addons/sourcemod/plugins/`，重启容器
 - **创意工坊 Mod（如隐藏 HUD）**：填 `config.ps1` 的 `WorkshopCollection`，`deploy.sh` 会写 `host_workshop_collection`，玩家连服自动订阅，**重进一次**生效
 - **8 人同局**：原版 coop 硬上限 4 人，需要额外插件（SourceMod 基础上装 `l4d2_maxplayers` 之类），默认没有装
+
+### 5.1 地图切换（已内置）
+
+进了服务器后按 `Y` 打开聊天框：
+
+```
+!maps                 # 列出所有可用的起始地图名
+!map c2m1_highway     # 切到“黑色嘉年华”第一关
+!map min_m1           # 切到三方图“极简主义”第一关
+```
+
+`!map` 默认**只有管理员能用**（服务端 `ADMIN_STEAMID` 配置，默认是服主自己的 SteamID64）。想让任何人都能切图：
+
+```bash
+docker exec l4d2 rcon_password <密码>   # 或在 server.cfg 里改
+# 写进 /opt/l4d2/cfg/sourcemod/l4d2_mapcmd.cfg：
+sm_mapcmd_public 1
+```
+
+官方战役起始图（`cXm1_*`）和该图后续关卡（`cXm2_*` …）都能直接 `/map`；直接 `!map c1m4_atrium` 会从第四关开始。
+
+**自定义战役**：把战役 `.vpk`（例如 `minimalism.vpk`）放到 `/opt/l4d2/addons/` 再 `l4d2ctl restart`。地图名看 vpk 里 `missions/<战役名>.txt` 的 `Map` 字段，通常就是 `min_m1`～`min_m4` 这种。也可以让 `deploy.sh` 自动下载：
+
+```bash
+ADDON_URLS="https://example.com/minimalism.vpk" bash deploy.sh
+```
 
 ---
 
@@ -168,7 +197,9 @@ RCON 密码：`cat /opt/l4d2/.rcon_password`（部署时也会打印一次）
 left4dead2-serve/
 ├─ server/
 │  ├─ deploy.sh      # ECS 上一键部署（幂等）
-│  └─ uninstall.sh   # 彻底卸载
+│  ├─ uninstall.sh   # 彻底卸载
+│  └─ sourcemod/
+│     └─ l4d2_mapcmd.sp  # !map / !maps 切图插件源码（部署时自动编译）
 ├─ client/
 │  ├─ up.ps1             # 本地一键部署到 ECS
 │  ├─ down.ps1           # 停服 / -Purge 彻底卸载
@@ -190,6 +221,8 @@ left4dead2-serve/
 | `SV_PASSWORD` | 空 | 进服密码 |
 | `RCON_PASSWORD` | 随机 12 位 | RCON 密码（会存到 `.rcon_password`） |
 | `WORKSHOP_COLLECTION` | 空 | 创意工坊收藏夹 ID |
+| `ADMIN_STEAMID` | 76561199020185807 | 拥有 `!map` 等管理员权限的 SteamID64 |
+| `ADDON_URLS` | 空 | 空格分隔的 vpk 下载地址，自动放进 `addons/`（三方图） |
 | `IMAGE` | 华为 SWR 源 | 镜像地址 |
 | `MM_VERSION` / `SM_VERSION` | 1.12.0-git1231 / 1.12.0-git7264 | 插件版本 |
 

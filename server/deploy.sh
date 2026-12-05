@@ -193,6 +193,118 @@ EOF
 fi
 chown 1000:1000 "$SM_CFG"
 
+# ---------------- 7b. in-game map switching (!map / !maps) ----------------
+ADMIN_STEAMID="${ADMIN_STEAMID:-76561199020185807}"
+ADMINS="$INSTALL_DIR/addons/sourcemod/configs/admins_simple.ini"
+mkdir -p "$(dirname "$ADMINS")"
+touch "$ADMINS"
+if ! grep -q "$ADMIN_STEAMID" "$ADMINS"; then
+    printf '\n// server owner - full root\n"%s" "99:z"\n' "$ADMIN_STEAMID" >> "$ADMINS"
+fi
+chown 1000:1000 "$ADMINS"
+
+SP_DIR="$INSTALL_DIR/addons/sourcemod/scripting"
+mkdir -p "$SP_DIR"
+cat > "$SP_DIR/l4d2_mapcmd.sp" <<'PLUGIN_EOF'
+#pragma semicolon 1
+#pragma newdecls required
+
+#include <sourcemod>
+
+public Plugin myinfo =
+{
+    name = "L4D2 Map Commands",
+    author = "l4d2-serve",
+    description = "Chat map switching: !maps / !map <name>",
+    version = "1.0",
+    url = ""
+};
+
+ConVar g_cvPublic;
+
+static const char g_OfficialMaps[][] =
+{
+    "c1m1_hotel", "c2m1_highway", "c3m1_plankcountry", "c4m1_milltown_a",
+    "c5m1_waterfront", "c6m1_riverbank", "c7m1_docks", "c8m1_apartment",
+    "c9m1_alleys", "c10m1_caves", "c11m1_greenhouse", "c12m1_hilltop",
+    "c13m1_alpinecreek", "c14m1_junkyard"
+};
+
+public void OnPluginStart()
+{
+    g_cvPublic = CreateConVar("sm_mapcmd_public", "0", "1 = anyone may use !map", FCVAR_NOTIFY, true, 0.0, true, 1.0);
+    AutoExecConfig(true, "l4d2_mapcmd");
+
+    RegConsoleCmd("sm_maps", CmdMaps, "List available starting maps");
+    RegConsoleCmd("sm_map", CmdMap, "!map <mapname> - switch map");
+    RegAdminCmd("sm_mapx", CmdMap, ADMFLAG_CHANGEMAP, "sm_mapx <mapname> - switch map");
+}
+
+bool CanChange(int client)
+{
+    if (client == 0)
+        return true;
+    if (GetUserFlagBits(client) & ADMFLAG_CHANGEMAP)
+        return true;
+    return g_cvPublic.BoolValue;
+}
+
+Action CmdMap(int client, int args)
+{
+    if (args < 1)
+    {
+        ReplyToCommand(client, "[map] usage: !map <mapname>   e.g. !map c2m1_highway");
+        ReplyToCommand(client, "[map] type !maps for the full list");
+        return Plugin_Handled;
+    }
+    if (!CanChange(client))
+    {
+        ReplyToCommand(client, "[map] only admins can switch maps.");
+        return Plugin_Handled;
+    }
+    char map[64];
+    GetCmdArg(1, map, sizeof(map));
+    ServerCommand("changelevel %s", map);
+    ReplyToCommand(client, "[map] changing to %s ...", map);
+    return Plugin_Handled;
+}
+
+Action CmdMaps(int client, int args)
+{
+    char buf[512];
+    buf[0] = '\0';
+    for (int i = 0; i < sizeof(g_OfficialMaps); i++)
+    {
+        StrCat(buf, sizeof(buf), g_OfficialMaps[i]);
+        StrCat(buf, sizeof(buf), " ");
+    }
+    ReplyToCommand(client, "[map] official: %s", buf);
+    ReplyToCommand(client, "[map] custom:   min_m1 min_m2 min_m3 min_m4");
+    ReplyToCommand(client, "[map] usage:    !map <mapname>");
+    return Plugin_Handled;
+}
+PLUGIN_EOF
+
+if [ -x "$SP_DIR/spcomp" ]; then
+    ( cd "$SP_DIR" && ./spcomp l4d2_mapcmd.sp -o../plugins/l4d2_mapcmd.smx >/dev/null 2>&1 ) \
+        && log "地图指令插件已编译: l4d2_mapcmd.smx" \
+        || warn "spcomp 编译失败，跳过地图指令插件"
+else
+    warn "未找到 spcomp，跳过地图指令插件（!map 仍由 SourceMod 自带 basecommands 提供，仅管理员可用）"
+fi
+chown -R 1000:1000 "$INSTALL_DIR/addons/sourcemod"
+
+# ---------------- 7c. optional extra addons (e.g. custom campaign vpk) ----------------
+# ADDON_URLS: space-separated http(s) links to .vpk files, downloaded into addons/
+for url in ${ADDON_URLS:-}; do
+    name="$(basename "$url")"
+    if [ ! -s "$INSTALL_DIR/addons/$name" ]; then
+        log "下载附加内容: $name"
+        curl -fsSL --retry 3 -o "$INSTALL_DIR/addons/$name" "$url" || warn "下载失败: $url"
+    fi
+done
+chown -R 1000:1000 "$INSTALL_DIR/addons"
+
 # ---------------- 8. (re)create the container ----------------
 log "启动容器..."
 docker rm -f l4d2 >/dev/null 2>&1 || true
