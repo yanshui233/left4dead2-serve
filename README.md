@@ -222,6 +222,9 @@ RCON 密码：`cat /opt/l4d2/.rcon_password`（部署时也会打印一次）
 | 客户端连不上 | ①安全组放行 27015 **TCP+UDP** ②`l4d2ctl status` 看 UDP 是否在听 ③控制台 `connect ip:port` |
 | 服务器列表搜不到 | 公网服本来就难搜；`sv_allow_lobby_connect_only 0` 已开，直接 connect 最稳 |
 | 队友还能互相打 | `docker logs l4d2 \| grep "Changed cvar"` 应能看到 4 条 `survivor_friendly_fire_factor_*` |
+| `!maps` 没反应 | 该菜单需要**真人客户端**：RCON 里敲 `sm_maps` 不会打印任何东西，正常现象。进游戏按 `Y` 发 `!maps` 才有菜单 |
+| 地图列表里没有三方图 | 三方图 `.vpk` 必须在 `/opt/l4d2/addons/` 且重启过；`l4d2_map_vote` 通过引擎 `GetAllMissions` 取列表，vpk 里的 `missions/*.txt` 缺失就不会出现 |
+| `sm_missions_export` 报 `Invalid parameter number: 3` | `l4d2_source_keyvalues.smx` 与 SM 1.12 的 native 签名不一致，只影响这个调试导出命令，切图投票不受影响 |
 | 磁盘满 | 系统盘至少 40 GB；镜像 + 解压后约 20 GB |
 
 ---

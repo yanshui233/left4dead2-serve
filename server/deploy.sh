@@ -234,7 +234,8 @@ if [ -d "$PLUG_SRC" ]; then
         cp -f "$PLUG_SRC/cfg/sourcemod"/*.cfg "$INSTALL_DIR/cfg/sourcemod/"
     fi
     # older hand-rolled !maps plugin conflicts with l4d2_map_vote on sm_maps
-    rm -f "$SMDIR/plugins/l4d2_mapcmd.smx" "$SMDIR/scripting/l4d2_mapcmd.sp"
+    rm -f "$SMDIR/plugins/l4d2_mapcmd.smx" "$SMDIR/scripting/l4d2_mapcmd.sp" \
+          "$INSTALL_DIR/cfg/sourcemod/l4d2_mapcmd.cfg"
     chown -R 1000:1000 "$SMDIR" "$INSTALL_DIR/cfg/sourcemod"
     ok "插件已安装: l4d2_map_vote / l4d_votedifficulty / l4d2_z_difficulty"
 else
