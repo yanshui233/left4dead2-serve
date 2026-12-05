@@ -74,8 +74,8 @@ notepad .\config.ps1        # 填 ServerIP，以及 KeyPath 或 Password
 powershell -ExecutionPolicy Bypass -File .\up.ps1
 ```
 
-- 不依赖 GitHub：`.\up.ps1 -Local`（直接上传本机 `server\deploy.sh`）
-- 密码方式需要 `plink.exe`：`winget install PuTTY.PuTTY`
+- 默认把本机 `server\deploy.sh` 上传到 ECS 执行：国内 ECS 访问 `raw.githubusercontent.com` 会直接被 reset，所以不依赖 GitHub；`-Remote` 才走 GitHub raw
+- 密码方式需要 `plink.exe` / `pscp.exe`：`winget install PuTTY.PuTTY`
 - 密钥方式：创建实例时选同一密钥对，把 `.pem` 路径填进 `KeyPath`
 
 ### 3.3 进服务器
